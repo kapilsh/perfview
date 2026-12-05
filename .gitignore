@@ -22,3 +22,6 @@ lerna-debug.log*
 # temp directory
 .temp
 .tmp
+
+# vite build output (rebuilt in CI for GitHub Pages)
+/docs

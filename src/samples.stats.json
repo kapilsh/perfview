@@ -1,0 +1,62 @@
+{
+  "training": {
+    "format": "json",
+    "events": 15119,
+    "span": 49294,
+    "busy": 0.957
+  },
+  "starved": {
+    "format": "json",
+    "events": 13022,
+    "span": 148546,
+    "busy": 0.308
+  },
+  "sync": {
+    "format": "json",
+    "events": 17891,
+    "span": 53212,
+    "busy": 0.881
+  },
+  "overlap": {
+    "format": "pftrace",
+    "events": 1982,
+    "span": 21549,
+    "busy": 0.934
+  },
+  "megakernel": {
+    "format": "pftrace",
+    "events": 2465,
+    "span": 3802,
+    "busy": 0.34
+  },
+  "compiled": {
+    "format": "json",
+    "events": 13209,
+    "span": 46859,
+    "busy": 0.953
+  },
+  "graphs": {
+    "format": "pftrace",
+    "events": 9348,
+    "span": 48545,
+    "busy": 0.964
+  },
+  "ddp": {
+    "format": "json",
+    "events": 6730,
+    "span": 77141,
+    "busy": 0.688
+  },
+  "cuspy": {
+    "format": "pftrace",
+    "events": 14101,
+    "span": 48717,
+    "busy": 0.941
+  },
+  "features": {
+    "format": "json",
+    "events": 1613,
+    "span": 216703,
+    "busy": 0.001
+  }
+}
