@@ -59,6 +59,11 @@ export function assemble(part) {
 
   // Depth: one below the deepest event still running. Self time: duration
   // less what ran directly underneath.
+  //
+  // GPU work does not nest: on one stream a kernel can start before the last
+  // one ends (programmatic dependent launch), and a stack would put each such
+  // kernel a lane deeper than the one before, 29 deep for one decode step of a
+  // megakernel. There, work goes in the first lane free when it starts.
   const depth = new Uint16Array(n)
   const self = new Float32Array(n)
   const tracks = []
@@ -69,23 +74,36 @@ export function assemble(part) {
     if (lo === hi) { continue }
     const ends = [], ids = [], own = []
     let sp = 0, max = 0
-    for (let i = lo; i < hi; i++) {
-      const id = order[i]
-      const t = cols.ts[id], d = cols.dur[id]
-      while (sp > 0 && ends[sp - 1] <= t + 1e-6) { sp--; self[ids[sp]] = Math.max(0, own[sp]) }
-      let end = t + d
-      if (sp > 0) {
-        if (end > ends[sp - 1] && end <= ends[sp - 1] + eps) { end = ends[sp - 1] }
-        own[sp - 1] -= Math.min(end, ends[sp - 1]) - t
+    if (k % N_GROUPS === G.gpu) {
+      for (let i = lo; i < hi; i++) {
+        const id = order[i]
+        const t = cols.ts[id]
+        let l = 0
+        while (l < ends.length && ends[l] > t + 1e-6) { l++ }
+        depth[id] = l
+        ends[l] = t + cols.dur[id]
+        self[id] = cols.dur[id]
       }
-      depth[id] = sp
-      ends[sp] = end
-      ids[sp] = id
-      own[sp] = d
-      sp++
-      if (sp > max) { max = sp }
+      max = ends.length
+    } else {
+      for (let i = lo; i < hi; i++) {
+        const id = order[i]
+        const t = cols.ts[id], d = cols.dur[id]
+        while (sp > 0 && ends[sp - 1] <= t + 1e-6) { sp--; self[ids[sp]] = Math.max(0, own[sp]) }
+        let end = t + d
+        if (sp > 0) {
+          if (end > ends[sp - 1] && end <= ends[sp - 1] + eps) { end = ends[sp - 1] }
+          own[sp - 1] -= Math.min(end, ends[sp - 1]) - t
+        }
+        depth[id] = sp
+        ends[sp] = end
+        ids[sp] = id
+        own[sp] = d
+        sp++
+        if (sp > max) { max = sp }
+      }
+      while (sp > 0) { sp--; self[ids[sp]] = Math.max(0, own[sp]) }
     }
-    while (sp > 0) { sp--; self[ids[sp]] = Math.max(0, own[sp]) }
     for (let i = lo; i < hi; i++) { laneOfEvent[order[i]] = laneBase + depth[order[i]] }
     tracks.push({ thread: (k / N_GROUPS) | 0, group: k % N_GROUPS, lane: laneBase, lanes: max, lo, hi })
     laneBase += max

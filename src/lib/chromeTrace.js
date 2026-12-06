@@ -162,6 +162,11 @@ export class ChromeParser {
    * A timestamp less the origin. Whole and fractional microseconds are kept
    * apart until the origin is gone: epoch microseconds with three decimals do
    * not fit in a double.
+   *
+   * Past three decimals the writer printed a double (cuspy's JSON does, for
+   * GPU annotations), and the digits are only its shortest spelling: 0.7295
+   * is 0.72949... and 729 ns, as in the .pftrace of the same capture. So such
+   * a time is read as that double, to the nanosecond, as Perfetto reads it.
    */
   time(p, q) {
     const { buf, b } = this
@@ -175,9 +180,15 @@ export class ChromeParser {
     }
     for (i++; i < q; i++) {
       const d = buf[i] - 48
-      if (d < 0 || d > 9) { whole = Math.abs(Number(text.decode(buf.subarray(p, q)))); frac = 0; break } // 1.5e6
+      if (d < 0 || d > 9) { whole = Math.abs(Number(text.decode(buf.subarray(p, q)))); frac = 0; unit = 1; break } // 1.5e6
       frac = frac * 10 + d
       unit *= 10
+    }
+    if (unit > 1000) {
+      const v = Math.abs(Number(text.decode(buf.subarray(p, q))))
+      whole = Math.floor(v)
+      frac = Math.round((v - whole) * 1000) // exact: taking the whole part off a double loses nothing
+      unit = 1000
     }
     if (b.origin === null) { b.origin = neg ? -whole : whole }
     return neg ? -whole - b.origin - frac / unit : whole - b.origin + frac / unit

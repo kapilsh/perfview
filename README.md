@@ -40,10 +40,19 @@ and how long the GPU was busy. `npm test` checks the rest against answers that a
 Known differences, all on purpose:
 
 - Work under an op that calls itself is charged to it once. PyTorch charges it once per level.
+- Python an op runs inside itself (PyTorch's native ops route through `torch/_native`) is the op's
+  own time here. With `with_stack`, PyTorch takes it out of the op's self time.
+- Profiler overhead (a CUPTI buffer request) is shown on its own row, and the op it interrupted
+  keeps the time. Kineto writes it with no thread; PyTorch takes it out of that op's self time.
+- GPU work launched with no op around it, such as a CUDA graph replay or a CuTeDSL kernel, counts
+  toward the range it was launched in. Kineto gives such a launch no External id, so PyTorch
+  leaves it out of the range's GPU time.
 - A range gets the memory of its own thread. PyTorch gives it every thread's.
 - CUDA calls cuspy records under an unknown thread are shown on the thread whose ops made them.
 - Old traces are in whole microseconds. Two ops that round to no length at the same instant are drawn side by side; Perfetto nests them. The file does not say.
 - Perfetto misreads the length of some CPU events in cuspy's `.pftrace`. The JSON of the same capture agrees with this viewer.
+- cuspy in the 2026-10-30 nightly cuts short, in the `.pftrace` only, GPU work that overlaps the
+  next on its stream (programmatic dependent launch). The 2026-12-04 nightly does not.
 - Kineto writes the Python frames of threads it could not name with thread id 0. They are shown as thread 0; Perfetto puts them on the main thread, and where they overlap its frames, moves some of its ops to a second track, out of what they are nested in.
 
 ## Is it fast?

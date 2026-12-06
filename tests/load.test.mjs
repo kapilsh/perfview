@@ -72,6 +72,30 @@ test('a starved GPU is put down to the sleep that starved it', async () => {
   assert.match(short(m, g.cause), /sleep/)
 })
 
+test('a time printed from a double is read as that double, to the nanosecond', async () => {
+  // From cuspy's JSON of a warpdrive megakernel capture: its .pftrace has the
+  // second at 84,212,665 ns. The digits say 665.5; the double they spell, 665.49.
+  const m = await json(`{"traceEvents": [
+    {"ph": "X", "cat": "cpu_op", "name": "a", "pid": 1, "tid": 1, "ts": 5651080913468.064, "dur": 1},
+    {"ph": "X", "cat": "cpu_op", "name": "b", "pid": 1, "tid": 1, "ts": 5651080997680.7295, "dur": 1},
+    {"ph": "X", "cat": "cpu_op", "name": "c", "pid": 1, "tid": 1, "ts": 5651080997690.5, "dur": 1}]}`)
+  const ns = (i) => (m.ts[i] - m.ts[0]) * 1000
+  assert.ok(Math.abs(ns(1) - 84212665) < 1e-3, `${ns(1)}`)
+  assert.ok(Math.abs(ns(2) - 84222436) < 1e-3, `${ns(2)}`) // fewer decimals are read as written
+})
+
+test('kernels that overlap the next on their stream take two lanes, not a lane each', async () => {
+  // Programmatic dependent launch: each starts before the last ends, as a warpdrive
+  // megakernel's 29 launches of a decode step do.
+  const m = await json({ traceEvents: Array.from({ length: 29 }, (_, n) => X('kernel', `layer ${n}`, 100 + 125 * n, 139, { correlation: n + 1 }, 0, 7)) })
+  const [t] = m.tracks.filter((x) => x.group === G.gpu)
+  assert.equal(t.lanes, 2)
+  for (let l = t.lane; l < t.lane + t.lanes; l++) {
+    for (let i = m.laneStart[l] + 1; i < m.laneStart[l + 1]; i++) { assert.ok(m.ts[i] >= m.ts[i - 1] + m.dur[i - 1]) }
+  }
+  assert.equal(busyIn(devices(m)[0], 0, m.span), 125 * 28 + 139)
+})
+
 test('nesting, self time and GPU time', async () => {
   const m = await json({ traceEvents: [
     X('cuda_runtime', 'cudaLaunchKernel', 30, 5, { correlation: 7 }),
